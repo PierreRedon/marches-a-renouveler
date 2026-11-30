@@ -1,6 +1,6 @@
 {
- "genere_le": "2026-11-29T14:20:17Z",
- "lignes": 3407529,
+ "genere_le": "2026-11-30T17:00:41Z",
+ "lignes": 3408114,
  "colonnes": [
   {
    "nom": "uid",
@@ -286,7 +286,7 @@
  "site": {
   "pages_metier_departement": 2590,
   "urls": 2721,
-  "echeances": 139025,
+  "echeances": 138811,
   "metiers": 26,
   "departements": 101,
   "vente_active": true
