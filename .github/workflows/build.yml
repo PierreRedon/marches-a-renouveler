@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,5 +47,17 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
+      # l'artefact n'est pas toujours visible immédiatement après son envoi (« Found 0 artifact(s) »)
+      - name: Attendre que l'artefact soit visible
+        run: sleep 20
       - id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      # les pannes de publication de GitHub Pages sont passagères : une seconde tentative après une pause
+      - name: Pause avant nouvelle tentative
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+      - id: deploy2
+        name: Publier (seconde tentative)
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
