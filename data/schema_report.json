@@ -1,5 +1,5 @@
 {
- "genere_le": "2026-12-01T23:57:33Z",
+ "genere_le": "2026-12-02T08:06:21Z",
  "lignes": 3408320,
  "colonnes": [
   {
@@ -276,6 +276,7 @@
   "date_notif": "dateNotification",
   "duree": "dureeMois",
   "acheteur_nom": "acheteur_nom",
+  "acheteur_id": "acheteur_id",
   "acheteur_dep": "acheteur_departement_code",
   "region": "acheteur_region_nom",
   "tit_nom": "titulaire_nom",
@@ -285,8 +286,9 @@
  "colonnes_requises_manquantes": [],
  "site": {
   "pages_metier_departement": 2590,
-  "urls": 2721,
-  "echeances": 138593,
+  "pages_acheteur": 5520,
+  "urls": 8343,
+  "echeances": 138300,
   "metiers": 26,
   "departements": 101,
   "vente_active": true
