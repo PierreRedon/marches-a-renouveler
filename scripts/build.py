@@ -32,6 +32,7 @@ CANDIDATES = {
     "date_notif": ["dateNotification", "date_notification"],
     "duree": ["dureeMois", "duree_mois"],
     "acheteur_nom": ["acheteur_nom", "acheteur.nom"],
+    "acheteur_id": ["acheteur_id", "acheteur.id"],
     "acheteur_dep": ["acheteur_departement_code", "acheteur_departement"],
     "region": ["acheteur_region_nom"],
     "tit_nom": ["titulaire_nom", "titulaire_denominationSociale", "titulaire.denominationSociale"],
@@ -45,6 +46,9 @@ FUZZY = {
     "tit_cat": ["titulaire", "categorie"],
 }
 MIN_MARCHES = 3  # pas de page pour moins de 3 marchés : trop peu d'information utile
+# Pages par acheteur public : seulement ceux qui ont assez de marchés et d'échéances pour faire une vraie page.
+ACH_MIN_MARCHES, ACH_MIN_ECH, ACH_MAX = 10, 3, 6000
+ACH_VOISINS = 12  # autres acheteurs du département proposés en bas de page
 MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
         "septembre", "octobre", "novembre", "décembre"]
 TODAY = dt.date.today()
@@ -69,7 +73,8 @@ RASSURE = (f'<p class="rassure">Paiement sécurisé par Stripe · paiement uniqu
            f'une question avant d\'acheter ? {html.escape(SITE["editeur"]["contact"])}</p>')
 EXTRAIT_DEPS, EXTRAIT_LIGNES = 10, 3  # extrait gratuit : 3 échéances dans 10 départements
 NAV_PACK = ""  # lien « Le pack » du menu, renseigné seulement si la vente est active
-FILTER_JS = ("var v=this.value.toLowerCase();document.querySelectorAll('.dep')"
+NAV_ACH = FOOT_ACH = ""  # liens vers les pages par acheteur, renseignés seulement s'il en existe
+FILTER_JS = ("var v=this.value.toLowerCase();document.querySelectorAll('[data-n]')"
              ".forEach(function(a){a.hidden=a.dataset.n.indexOf(v)<0})")
 
 
@@ -162,6 +167,34 @@ def csv_ligne(dep, r):
             "" if not r[4] or r[4] <= 0 else round(r[4]), fr_date(r[5]), r[6], r[7].strftime("%d/%m/%Y")]
 
 
+SIGLES = set("""CC CA CU CH CHU CHRU CHI CHS CCAS CIAS SDIS SIVOM SIVU SMICTOM SICTOM EPCI OPH OPAC EHPAD SNCF
+RATP CNRS INSERM INRAE CROUS UGAP DDT DDTM DREAL DRAC ARS CPAM CAF URSSAF MSA EPSM GHT GIP SEM SPL SA SAS HLM CCI
+CMA ONF VNF EDF SIAEP SIAAP APHP EPF EPA EPIC CDG CNFPT CEA IGN BRGM ESID SGAMI USID DGA RTE CD CR SM""".split())
+PETITS_MOTS = {"de", "du", "des", "la", "le", "les", "et", "en", "sur", "sous", "aux", "au", "d", "l"}
+
+
+def joli(nom):
+    """Nom d'acheteur lisible : les noms publiés tout en capitales sont remis en casse courante."""
+    nom = re.sub(r"\s+", " ", nom or "").strip()
+    if not nom or nom != nom.upper():
+        return nom
+
+    def mot(m):
+        w = m.group(0)
+        if w in SIGLES:
+            return w
+        if m.start() > 0 and w.lower() in PETITS_MOTS:
+            return w.lower()
+        return w.capitalize()
+    return re.sub(r"[^\W\d_]+", mot, nom)
+
+
+def ach_cle(r):
+    """Identifiant publié de l'acheteur (SIRET), ou None : pas de page sans identifiant fiable."""
+    ident = re.sub(r"[^A-Za-z0-9]", "", r[10] or "").lower()
+    return ident if len(ident) >= 9 else None
+
+
 def titulaires_txt(s, maxi=2):
     names = [t.strip() for t in (s or "").split(" ; ") if t.strip()]
     if not names:
@@ -241,14 +274,14 @@ def page(title, description, body, path, extra_head="", robots="index,follow", p
 <a class="skip" href="#contenu">Aller au contenu</a>
 <header class="top"><div class="wrap">
 <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M8 21l5-6 4 4 7-9" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Marchés <b>à renouveler</b></span></a>
-<nav><a href="/#metiers">Métiers</a><a href="/departements/">Départements</a><a href="/methode/">Méthode</a>{NAV_PACK}</nav>
+<nav><a href="/#metiers">Métiers</a><a href="/departements/">Départements</a>{NAV_ACH}<a href="/methode/">Méthode</a>{NAV_PACK}</nav>
 </div></header>
 <main id="contenu">
 {body}
 </main>
 <footer class="foot"><div class="wrap">
 <div><strong>{esc(SITE['name'])}</strong><p>Les marchés publics attribués et ceux qui arrivent à échéance, par métier et par département. Données mises à jour chaque jour.</p></div>
-<div><p><a href="/methode/">Méthode et limites</a><br><a href="/departements/">Tous les départements</a><br><a href="/mentions-legales/">Mentions légales</a></p></div>
+<div><p><a href="/methode/">Méthode et limites</a><br><a href="/departements/">Tous les départements</a>{FOOT_ACH}<br><a href="/mentions-legales/">Mentions légales</a></p></div>
 <div><p>Source : données essentielles de la commande publique consolidées, data.gouv.fr, Licence Ouverte 2.0.<br>Dernière mise à jour : {fr_date(TODAY)}. Les échéances sont des estimations.</p></div>
 </div></footer>
 {bandeau}
@@ -276,9 +309,9 @@ def write(out, path, content):
         f.write(content)
 
 
-def filter_input():
-    return ('<input class="filter" type="search" placeholder="Filtrer : nom ou numéro du département" '
-            f'aria-label="Filtrer les départements" oninput="{FILTER_JS}">')
+def filter_input(placeholder="Filtrer : nom ou numéro du département", label="Filtrer les départements"):
+    return (f'<input class="filter" type="search" placeholder="{esc(placeholder)}" '
+            f'aria-label="{esc(label)}" oninput="{FILTER_JS}">')
 
 
 def main():
@@ -330,6 +363,7 @@ def main():
                max({col('date_notif', 'DATE')}) AS date_notif,
                max({col('duree', 'INTEGER')}) AS duree,
                any_value({col('acheteur_nom', 'VARCHAR')}) AS acheteur,
+               any_value({col('acheteur_id', 'VARCHAR')}) AS acheteur_id,
                any_value(upper(trim({col('acheteur_dep', 'VARCHAR')}))) AS dep,
                string_agg(DISTINCT {col('tit_nom', 'VARCHAR')}, ' ; ') AS titulaires,
                any_value({col('tit_cat', 'VARCHAR')}) AS categorie,
@@ -360,7 +394,7 @@ def main():
     for met in METIERS:
         cond = " OR ".join(f"cpv LIKE '{p}%'" for p in met["cpv"])
         rows = con.execute(f"""
-            SELECT dep, objet, acheteur, titulaires, montant, date_notif, duree, fin, categorie, region
+            SELECT dep, objet, acheteur, titulaires, montant, date_notif, duree, fin, categorie, region, acheteur_id
             FROM marches WHERE ({cond}) AND dep IS NOT NULL AND objet IS NOT NULL
               AND date_notif >= DATE '2019-01-01' AND date_notif <= current_date
             ORDER BY date_notif DESC
@@ -395,6 +429,48 @@ def main():
         deps_of.setdefault(ms, []).append(dep)
         mets_of.setdefault(dep, []).append(ms)
     urls = []
+
+    # ---------- acheteurs publics retenus pour une page ----------
+    brut = {}
+    for (ms, dep), d in data.items():
+        for r in d["lst"]:
+            k = ach_cle(r)
+            if not k or not r[2]:
+                continue
+            a = brut.setdefault(k, {"rows": [], "noms": {}, "deps": {}})
+            a["rows"].append((ms, r))
+            a["noms"][r[2]] = a["noms"].get(r[2], 0) + 1
+            a["deps"][dep] = a["deps"].get(dep, 0) + 1
+    acheteurs = {}
+    for k, a in brut.items():
+        a["a_venir"] = sorted([x for x in a["rows"] if x[1][7] and TODAY <= x[1][7] <= horizon], key=lambda x: x[1][7])
+        if len(a["rows"]) < ACH_MIN_MARCHES or len(a["a_venir"]) < ACH_MIN_ECH:
+            continue
+        a["brut"] = top(a["noms"], 1)[0][0]
+        a["nom"] = joli(a["brut"])
+        a["dep"] = top(a["deps"], 1)[0][0]
+        base = slugify(a["nom"])[:60].strip("-")
+        a["path"] = f"/acheteurs/{base + '-' if base else ''}{k}/"
+        acheteurs[k] = a
+    if len(acheteurs) > ACH_MAX:
+        garde = sorted(acheteurs, key=lambda k: (-len(acheteurs[k]["a_venir"]), k))[:ACH_MAX]
+        acheteurs = {k: acheteurs[k] for k in garde}
+    ach_du_dep, ach_par_nom = {}, {}
+    for k in sorted(acheteurs, key=lambda k: (-len(acheteurs[k]["a_venir"]), k)):
+        a = acheteurs[k]
+        ach_du_dep.setdefault(a["dep"], []).append(k)
+        for n in a["noms"]:
+            for dd in a["deps"]:
+                ach_par_nom.setdefault((n, dd), a["path"])
+
+    if acheteurs:
+        global NAV_ACH, FOOT_ACH
+        NAV_ACH = '<a href="/acheteurs/">Acheteurs</a>'
+        FOOT_ACH = '<br><a href="/acheteurs/">Tous les acheteurs publics</a>'
+
+    def ach_lien(r):
+        a = acheteurs.get(ach_cle(r))
+        return f'<a href="{a["path"]}">{esc(r[2])}</a>' if a else esc(r[2])
 
     # ---------- pages métier × département ----------
     for (ms, dep), d in data.items():
@@ -433,7 +509,7 @@ def main():
         masque = '<span class="mask" data-nosnippet>dans le pack</span>'
         if free:
             t1 = table(["Objet du marché", "Acheteur", "Titulaire actuel", "Montant", "Durée", "Échéance estimée"],
-                       [[esc(short(r[1])), esc(r[2]), esc(titulaires_txt(r[3])), euro(r[4]), f"{r[6]} mois",
+                       [[esc(short(r[1])), ach_lien(r), esc(titulaires_txt(r[3])), euro(r[4]), f"{r[6]} mois",
                          f'<span class="pill">{fr_month(r[7])}</span>'] for r in free]
                        + [[masque, masque, masque, euro(r[4]), f"{r[6]} mois",
                            f'<span class="pill">{fr_month(r[7])}</span>'] for r in apercu], "ech", lock_from=len(free))
@@ -455,9 +531,11 @@ def main():
                     + (f' <b class="promo">{esc(PROMO)}</b> <span class="cdbox">{PROMO_CD}</span>' if pay and PROMO else "") + "</p></div>"
                     f"{cta}</aside>" + (RASSURE if pay else ""))
         t2 = table(["Objet du marché", "Acheteur", "Titulaire", "Montant", "Notifié le"],
-                   [[esc(short(r[1])), esc(r[2]), esc(titulaires_txt(r[3])), euro(r[4]), fr_date(r[5])] for r in lst[:20]])
+                   [[esc(short(r[1])), ach_lien(r), esc(titulaires_txt(r[3])), euro(r[4]), fr_date(r[5])] for r in lst[:20]])
         li_tit = "".join(f"<li><span>{esc(n)}</span><b>{c}</b></li>" for n, c in top_tit)
-        li_ach = "".join(f"<li><span>{esc(n)}</span><b>{c}</b></li>" for n, c in top_ach)
+        li_ach = "".join(
+            "<li><span>" + (f'<a href="{ach_par_nom[(n, dep)]}">{esc(n)}</a>' if (n, dep) in ach_par_nom else esc(n))
+            + f"</span><b>{c}</b></li>" for n, c in top_ach)
         bloc_tit = f'<ol class="rank">{li_tit}</ol>' if li_tit else '<p class="empty">Titulaires non publiés.</p>'
         bloc_ach = f'<ol class="rank">{li_ach}</ol>' if li_ach else '<p class="empty">Acheteurs non publiés.</p>'
 
@@ -572,6 +650,14 @@ def main():
             f'<span><b>{nb(len(data[(x, dep)]["a_venir"]))}</b> échéance{pl(len(data[(x, dep)]["a_venir"]))} · {nb(len(data[(x, dep)]["lst"]))} marchés</span></a>'
             for x in mets)
         bc = [("Accueil", "/"), ("Départements", "/departements/"), (nom, path)]
+        sec_ach = ""
+        if ach_du_dep.get(dep):
+            chips = "".join(f'<a href="{acheteurs[k]["path"]}">{esc(acheteurs[k]["nom"])}</a>'
+                            for k in ach_du_dep[dep][:ACH_VOISINS])
+            sec_ach = (f'<section><h2>Par acheteur public</h2><p class="hint">Les acheteurs {esc(lieu)} qui ont le plus '
+                       f'de marchés arrivant à échéance.</p><div class="chips">{chips}</div>'
+                       f'<p class="actions"><a class="btn ghost" href="{path}acheteurs/">Voir les '
+                       f'{nb(len(ach_du_dep[dep]))} acheteurs publics {esc(lieu)}</a></p></section>')
         title = f"Marchés publics {lieu} ({dep}) : échéances à venir par métier"
         descr = (f"{nb(n_ech)} marchés publics arrivent à échéance {lieu} dans les 18 mois, "
                  f"répartis sur {len(mets)} métiers suivis.")
@@ -579,7 +665,7 @@ def main():
 {crumbs(bc)}
 <h1>Marchés publics {esc(lieu)} <small>({esc(dep)})</small></h1>
 <p class="lead">{esc(descr)}</p></div></section>
-<div class="wrap"><section><h2>Par métier</h2><div class="cards">{cards}</div></section></div>"""
+<div class="wrap"><section><h2>Par métier</h2><div class="cards">{cards}</div></section>{sec_ach}</div>"""
         write(out, path, page(title, descr, body, path, breadcrumb_ld(bc)))
         urls.append(path)
 
@@ -599,6 +685,162 @@ def main():
                           "Les marchés publics qui arrivent à échéance dans chaque département français, par métier.",
                           body, path, breadcrumb_ld(bc)))
     urls.append(path)
+
+    # ---------- pages acheteur public ----------
+    pay = SITE.get("lien_paiement") if vente_active else None
+    masque = '<span class="mask" data-nosnippet>dans le pack</span>'
+    for k, a in acheteurs.items():
+        nom, dep, path = a["nom"], a["dep"], a["path"]
+        nomdep, lieu = DEPARTEMENTS[dep], en_dep(DEPARTEMENTS[dep])
+        rows = sorted(a["rows"], key=lambda x: x[1][5], reverse=True)
+        a_venir = a["a_venir"]
+        free = a_venir[:SITE["lignes_gratuites"]]
+        apercu = a_venir[len(free):len(free) + APERCU_LIGNES] if pay else []
+        reste = len(a_venir) - len(free)
+        tit, mets = {}, {}
+        for ms, r in rows:
+            for t in (r[3] or "").split(" ; "):
+                if t.strip():
+                    tit[t.strip()] = tit.get(t.strip(), 0) + 1
+            mets[(ms, r[0])] = mets.get((ms, r[0]), 0) + 1
+        top_tit = top(tit)
+        top_met = sorted(mets.items(), key=lambda x: (-x[1], x[0]))
+        mediane = median([r[4] for _, r in rows if r[4] and r[4] > 0])
+
+        def met_lien(ms, d):
+            return f'<a href="/{ms}/{dep_slug(d)}/">{esc(met_by_slug[ms]["nom"])}</a>'
+
+        n_met = len({ms for ms, _ in mets})
+        phrases = [f"{nom} a publié {nb(len(rows))} marchés publics depuis 2019 dans {n_met} des métiers suivis "
+                   f"par le site, attribués à {nb(len(tit))} entreprise{pl(len(tit))}."]
+        phrases.append(f"{nb(len(a_venir))} de ces marchés arrivent à échéance d'ici {fr_month(horizon)}, "
+                       f"la prochaine en {fr_month(a_venir[0][1][7])}.")
+        intro = " ".join(esc(x) for x in phrases)
+        kpis = f"""<div class="kpis">
+<div><b>{nb(len(rows))}</b><span>marchés publiés depuis 2019</span></div>
+<div class="hot"><b>{nb(len(a_venir))}</b><span>échéances dans les 18 mois</span></div>
+<div><b>{euro(mediane)}</b><span>montant médian</span></div>
+<div><b>{nb(len(tit))}</b><span>entreprises titulaires</span></div>
+</div>"""
+        t1 = table(["Objet du marché", "Métier", "Titulaire actuel", "Montant", "Durée", "Échéance estimée"],
+                   [[esc(short(r[1])), met_lien(ms, r[0]), esc(titulaires_txt(r[3])), euro(r[4]), f"{r[6]} mois",
+                     f'<span class="pill">{fr_month(r[7])}</span>'] for ms, r in free]
+                   + [[masque, esc(met_by_slug[ms]["nom"]), masque, euro(r[4]), f"{r[6]} mois",
+                       f'<span class="pill">{fr_month(r[7])}</span>'] for ms, r in apercu], "ech", lock_from=len(free))
+        more = ""
+        if reste > 0:
+            if pay:
+                cta = f'<a class="btn" href="{esc(pay)}" rel="nofollow">Obtenir toutes les listes · {esc(SITE["prix"])}</a>'
+            else:
+                cta = '<span class="soon">Listes complètes bientôt disponibles</span>'
+            verbe = "arrivent" if reste > 1 else "arrive"
+            more = (f'<aside class="lock"><div><strong>{esc(nom)} : {nb(reste)} autre{pl(reste)} marché{pl(reste)} '
+                    f'{verbe} à échéance.</strong>'
+                    "<p>Le pack donne toutes les échéances de tous les acheteurs, métiers et départements, "
+                    "en fichiers à ouvrir dans Excel : acheteur, titulaire en place, montant, échéance estimée. "
+                    "Paiement unique, fichiers mis à jour chaque jour."
+                    + (' <a href="/pack/">Voir ce que contient le pack</a>' if pay else "")
+                    + (f' <b class="promo">{esc(PROMO)}</b> <span class="cdbox">{PROMO_CD}</span>' if pay and PROMO else "") + "</p></div>"
+                    f"{cta}</aside>" + (RASSURE if pay else ""))
+        t2 = table(["Objet du marché", "Métier", "Titulaire", "Montant", "Notifié le"],
+                   [[esc(short(r[1])), met_lien(ms, r[0]), esc(titulaires_txt(r[3])), euro(r[4]), fr_date(r[5])]
+                    for ms, r in rows[:20]])
+        li_tit = "".join(f"<li><span>{esc(n)}</span><b>{c}</b></li>" for n, c in top_tit)
+        li_met = "".join(f"<li><span>{met_lien(ms, d)}"
+                         + (f" ({esc(DEPARTEMENTS[d])})" if d != dep else "") + f"</span><b>{c}</b></li>"
+                         for (ms, d), c in top_met[:8])
+        bloc_tit = f'<ol class="rank">{li_tit}</ol>' if li_tit else '<p class="empty">Titulaires non publiés.</p>'
+        ex = " ; ".join(f"« {short(r[1], 70)} » ({met_by_slug[ms]['nom_court']}, {fr_month(r[7])})" for ms, r in a_venir[:3])
+        faq = [(f"Quels marchés publics arrivent à échéance chez {nom} ?",
+                f"{nb(len(a_venir))} marchés ont une échéance estimée dans les 18 mois. Les plus proches : {ex}.")]
+        if top_tit:
+            faq.append((f"Quelles entreprises sont titulaires des marchés de cet acheteur ?",
+                        "Depuis 2019, dans les métiers suivis, les titulaires les plus fréquents sont "
+                        + ", ".join(f"{n} ({c})" for n, c in top_tit[:4]) + "."))
+        faq.append(("Tous les marchés de cet acheteur sont-ils listés ?",
+                    f"Non. La page couvre les {len(deps_of)} métiers suivis par le site, à partir des données que "
+                    "l'acheteur a publiées. Les marchés d'autres métiers et ceux qui n'ont pas été publiés n'y figurent pas."))
+        faq.append(("Comment l'échéance est-elle estimée ?",
+                    "Elle correspond à la date de notification du marché augmentée de la durée publiée par l'acheteur. "
+                    "Les reconductions et les avenants ne sont pas toujours publiés : la date réelle peut différer."))
+        faq_html = "".join(f"<details><summary>{esc(qq)}</summary><p>{esc(aa)}</p></details>" for qq, aa in faq)
+        voisins = [x for x in ach_du_dep[dep] if x != k][:ACH_VOISINS]
+        chips = "".join(f'<a href="{acheteurs[x]["path"]}">{esc(acheteurs[x]["nom"])}</a>' for x in voisins)
+        liste_dep = f"/departements/{dep_slug(dep)}/acheteurs/"
+        sec_v = (f'<section><h2>Autres acheteurs publics {esc(lieu)}</h2><div class="chips">{chips}'
+                 f'<a href="{liste_dep}">Tous les acheteurs {esc(lieu)}</a></div></section>')
+        bc = [("Accueil", "/"), ("Acheteurs publics", "/acheteurs/"), (nomdep, liste_dep), (nom, path)]
+        title = f"{nom} ({dep}) : marchés publics, titulaires et échéances à venir"
+        descr = (f"{nom} ({nomdep}) : {nb(len(rows))} marchés publics depuis 2019, dont {nb(len(a_venir))} arrivent "
+                 "à échéance dans les 18 mois. Titulaires en place, montants et dates.")
+        head = breadcrumb_ld(bc) + jsonld({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+            {"@type": "Question", "name": qq, "acceptedAnswer": {"@type": "Answer", "text": aa}} for qq, aa in faq]})
+        body = f"""<section class="hero small"><div class="wrap">
+{crumbs(bc)}
+<h1>{esc(nom)} : marchés publics et échéances <small>({esc(dep)})</small></h1>
+<p class="lead">{intro}</p>
+{kpis}
+</div></section>
+<div class="wrap">
+<section><h2>Marchés qui arrivent à échéance</h2>
+<p class="hint">Un marché qui se termine est en général remis en concurrence quelques mois avant son échéance.</p>
+{t1}
+{more}</section>
+<section class="two">
+<div><h2>Entreprises le plus souvent titulaires</h2>{bloc_tit}</div>
+<div><h2>Métiers concernés</h2><ol class="rank">{li_met}</ol></div>
+</section>
+<section><h2>Derniers marchés attribués</h2>
+{t2}</section>
+<section><h2>Questions fréquentes</h2><div class="faq">{faq_html}</div></section>
+{sec_v}
+</div>"""
+        write(out, path, page(title, descr, body, path, head))
+        urls.append(path)
+
+    # ---------- listes d'acheteurs par département ----------
+    for dep in sorted(ach_du_dep):
+        nomdep, lieu = DEPARTEMENTS[dep], en_dep(DEPARTEMENTS[dep])
+        path = f"/departements/{dep_slug(dep)}/acheteurs/"
+        ks = ach_du_dep[dep]
+        cards = "".join(
+            f'<a class="card" href="{acheteurs[x]["path"]}" data-n="{esc(acheteurs[x]["nom"].lower())}">'
+            f'<strong>{esc(acheteurs[x]["nom"])}</strong><span><b>{nb(len(acheteurs[x]["a_venir"]))}</b> '
+            f'échéance{pl(len(acheteurs[x]["a_venir"]))} · {nb(len(acheteurs[x]["rows"]))} marchés</span></a>' for x in ks)
+        bc = [("Accueil", "/"), ("Acheteurs publics", "/acheteurs/"), (nomdep, path)]
+        title = f"Acheteurs publics {lieu} ({dep}) : leurs marchés et échéances à venir"
+        descr = (f"{nb(len(ks))} acheteurs publics {lieu} : collectivités et établissements dont des marchés "
+                 "arrivent à échéance dans les 18 mois, avec titulaires en place et montants.")
+        body = f"""<section class="hero small"><div class="wrap">
+{crumbs(bc)}
+<h1>Acheteurs publics {esc(lieu)} <small>({esc(dep)})</small></h1>
+<p class="lead">{esc(descr)}</p></div></section>
+<div class="wrap"><section>
+{filter_input("Filtrer : nom de l'acheteur", "Filtrer les acheteurs")}
+<div class="cards">{cards}</div></section>
+<section><p class="actions"><a class="btn ghost" href="/departements/{dep_slug(dep)}/">Les marchés {esc(lieu)} par métier</a></p></section></div>"""
+        write(out, path, page(title, descr, body, path, breadcrumb_ld(bc)))
+        urls.append(path)
+
+    if ach_du_dep:
+        path = "/acheteurs/"
+        cards = "".join(
+            f'<a class="dep" href="/departements/{dep_slug(x)}/acheteurs/" data-n="{esc((DEPARTEMENTS[x] + " " + x).lower())}">'
+            f'<i>{esc(x)}</i><span>{esc(DEPARTEMENTS[x])}</span>'
+            f'<em>{nb(len(ach_du_dep[x]))} acheteur{pl(len(ach_du_dep[x]))}</em></a>' for x in sorted(ach_du_dep))
+        bc = [("Accueil", "/"), ("Acheteurs publics", path)]
+        descr = (f"{nb(len(acheteurs))} acheteurs publics, département par département : leurs marchés, "
+                 "les titulaires en place et les échéances à venir.")
+        body = f"""<section class="hero small"><div class="wrap">{crumbs(bc)}
+<h1>Marchés publics par acheteur</h1>
+<p class="lead">Mairies, intercommunalités, départements, hôpitaux, bailleurs : {esc(descr[0].lower() + descr[1:])}</p></div></section>
+<div class="wrap"><section>
+<h2>Choisissez un département</h2>
+{filter_input()}
+<div class="deps">{cards}</div></section></div>"""
+        write(out, path, page("Marchés publics par acheteur : titulaires et échéances à venir", descr,
+                              body, path, breadcrumb_ld(bc)))
+        urls.append(path)
 
     # ---------- accueil ----------
     tot_ech = sum(len(d["a_venir"]) for d in data.values())
@@ -638,6 +880,12 @@ def main():
 </div>
 {carte}
 </div>{RASSURE}</section>"""
+    sec_ach_home = ""
+    if acheteurs:
+        sec_ach_home = (f'<section><h2>Ou cherchez par acheteur public</h2><p>Une page pour chacun des {nb(len(acheteurs))} '
+                        "acheteurs les plus actifs (mairies, intercommunalités, départements, hôpitaux, bailleurs) : "
+                        "leurs marchés, les titulaires en place et les échéances à venir.</p>"
+                        '<p class="actions"><a class="btn ghost" href="/acheteurs/">Voir les acheteurs publics</a></p></section>')
     head = jsonld({"@context": "https://schema.org", "@type": "WebSite", "name": SITE["name"], "url": BASE + "/",
                    "description": SITE["baseline"], "inLanguage": "fr-FR"})
     body = f"""<section class="hero"><div class="wrap">
@@ -657,6 +905,7 @@ def main():
 <div><i>2</i><strong>Nous calculons l'échéance</strong><p>Date de notification plus durée : vous voyez quels marchés se terminent dans les 18 mois.</p></div>
 <div><i>3</i><strong>Vous prenez de l'avance</strong><p>Vous connaissez l'acheteur, le titulaire en place et le montant avant la publication de la consultation.</p></div>
 </div></section>
+{sec_ach_home}
 {offre}
 <section class="note"><h2>Ce que ces données ne disent pas</h2><p>Les échéances sont des estimations, et tous les acheteurs ne publient pas leurs données. Rien ne garantit qu'un marché sera relancé à la date indiquée. Le détail est dans <a href="/methode/">la méthode</a>.</p></section>
 </div>"""
@@ -779,7 +1028,7 @@ def main():
 <li>Reconductions, avenants et résiliations ne sont pas toujours publiés : l'échéance réelle peut différer.</li>
 <li>Les montants signalés comme anormaux dans la source ne sont pas affichés.</li>
 <li>Rien n'indique qu'un marché sera effectivement relancé, ni à quelle date.</li></ul>
-<h2>Classement</h2><p>Les marchés sont classés par métier d'après leur code CPV principal, et par département d'après celui de l'acheteur. Les pages comptant moins de {MIN_MARCHES} marchés ne sont pas publiées.</p>
+<h2>Classement</h2><p>Les marchés sont classés par métier d'après leur code CPV principal, et par département d'après celui de l'acheteur. Les pages comptant moins de {MIN_MARCHES} marchés ne sont pas publiées. Un acheteur public a sa propre page s'il compte au moins {ACH_MIN_MARCHES} marchés dans les métiers suivis, dont au moins {ACH_MIN_ECH} arrivent à échéance dans les 18 mois ; sa page ne couvre que ces métiers.</p>
 <h2>Rectification</h2><p>Une information vous concernant est inexacte ? Écrivez à l'adresse indiquée dans les <a href="/mentions-legales/">mentions légales</a> : elle sera corrigée ou retirée.</p></div>"""
     write(out, "/methode/", page("Méthode et limites des données | " + SITE["name"],
                                  "D'où viennent les données sur les marchés publics, comment l'échéance est estimée "
@@ -843,7 +1092,7 @@ def main():
     shutil.copy(os.path.join(here, "style.css"), os.path.join(out, "style.css"))
     shutil.copy(os.path.join(here, "favicon.svg"), os.path.join(out, "favicon.svg"))
 
-    report["site"] = {"pages_metier_departement": len(data), "urls": len(urls), "echeances": tot_ech,
+    report["site"] = {"pages_metier_departement": len(data), "pages_acheteur": len(acheteurs), "urls": len(urls), "echeances": tot_ech,
                       "metiers": len(deps_of), "departements": len(mets_of), "vente_active": vente_active}
     with open(args.report, "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=1)
