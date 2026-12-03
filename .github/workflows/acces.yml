@@ -2,7 +2,10 @@ name: Envoyer l'accès aux acheteurs
 
 on:
   schedule:
-    - cron: "23 * * * *"
+    # GitHub n'exécute pas toujours les tâches planifiées à l'heure (en pratique 3 à 4 passages par jour au lieu de 24) :
+    # on multiplie les déclenchements. La file « concurrency » empêche deux envois simultanés, et le fichier d'état
+    # empêche d'écrire deux fois au même acheteur.
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       essai:
