@@ -1,5 +1,5 @@
 {
- "genere_le": "2026-12-03T12:15:31Z",
+ "genere_le": "2026-12-04T06:00:37Z",
  "lignes": 3408320,
  "colonnes": [
   {
@@ -286,9 +286,9 @@
  "colonnes_requises_manquantes": [],
  "site": {
   "pages_metier_departement": 2590,
-  "pages_acheteur": 5517,
-  "urls": 8340,
-  "echeances": 138085,
+  "pages_acheteur": 5516,
+  "urls": 8339,
+  "echeances": 138022,
   "metiers": 26,
   "departements": 101,
   "vente_active": true
