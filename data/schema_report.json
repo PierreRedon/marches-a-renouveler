@@ -1,6 +1,6 @@
 {
- "genere_le": "2026-12-05T14:26:58Z",
- "lignes": 3408320,
+ "genere_le": "2026-12-06T14:28:44Z",
+ "lignes": 3409437,
  "colonnes": [
   {
    "nom": "uid",
@@ -265,6 +265,14 @@
   {
    "nom": "sourceFile",
    "type": "VARCHAR"
+  },
+  {
+   "nom": "ajoute_le",
+   "type": "TIMESTAMP WITH TIME ZONE"
+  },
+  {
+   "nom": "modification_ajoutee_le",
+   "type": "TIMESTAMP WITH TIME ZONE"
   }
  ],
  "correspondance": {
@@ -286,9 +294,9 @@
  "colonnes_requises_manquantes": [],
  "site": {
   "pages_metier_departement": 2590,
-  "pages_acheteur": 5515,
-  "urls": 8338,
-  "echeances": 137835,
+  "pages_acheteur": 5512,
+  "urls": 8335,
+  "echeances": 137620,
   "metiers": 26,
   "departements": 101,
   "vente_active": true
