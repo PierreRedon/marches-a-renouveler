@@ -76,6 +76,8 @@ METIERS = [
      "intro": "Services d'impression, de reprographie et de finition : marchés attribués et échéances à venir, département par département."},
     {"slug": "fournitures-de-bureau", "nom": "Fournitures de bureau", "nom_court": "fournitures de bureau", "cpv": ["3019"],
      "intro": "Fournitures et petit matériel de bureau : marchés attribués et échéances à venir, département par département."},
+    {"slug": "entretien-vehicules", "nom": "Entretien et réparation de véhicules", "nom_court": "entretien de véhicules", "cpv": ["5011"],
+     "intro": "Entretien, réparation et dépannage des véhicules et des flottes : marchés attribués et échéances à venir, département par département."},
 ]
 
 DEPARTEMENTS = {
