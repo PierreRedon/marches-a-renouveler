@@ -1,6 +1,6 @@
 {
- "genere_le": "2026-12-08T16:48:39Z",
- "lignes": 3411225,
+ "genere_le": "2026-12-09T19:02:06Z",
+ "lignes": 3411579,
  "colonnes": [
   {
    "nom": "uid",
@@ -294,9 +294,9 @@
  "colonnes_requises_manquantes": [],
  "site": {
   "pages_metier_departement": 2682,
-  "pages_acheteur": 5510,
-  "urls": 8426,
-  "echeances": 138022,
+  "pages_acheteur": 5511,
+  "urls": 8427,
+  "echeances": 137847,
   "metiers": 27,
   "departements": 101,
   "vente_active": true
