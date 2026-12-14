@@ -78,6 +78,8 @@ METIERS = [
      "intro": "Fournitures et petit matériel de bureau : marchés attribués et échéances à venir, département par département."},
     {"slug": "entretien-vehicules", "nom": "Entretien et réparation de véhicules", "nom_court": "entretien de véhicules", "cpv": ["5011"],
      "intro": "Entretien, réparation et dépannage des véhicules et des flottes : marchés attribués et échéances à venir, département par département."},
+    {"slug": "blanchisserie", "nom": "Blanchisserie et entretien du linge", "nom_court": "blanchisserie", "cpv": ["9831"],
+     "intro": "Blanchisserie, nettoyage à sec, location et entretien du linge et des vêtements de travail : marchés attribués et échéances à venir, département par département."},
 ]
 
 DEPARTEMENTS = {
