@@ -80,6 +80,8 @@ METIERS = [
      "intro": "Entretien, réparation et dépannage des véhicules et des flottes : marchés attribués et échéances à venir, département par département."},
     {"slug": "blanchisserie", "nom": "Blanchisserie et entretien du linge", "nom_court": "blanchisserie", "cpv": ["9831"],
      "intro": "Blanchisserie, nettoyage à sec, location et entretien du linge et des vêtements de travail : marchés attribués et échéances à venir, département par département."},
+    {"slug": "deratisation-desinsectisation", "nom": "Dératisation et désinsectisation", "nom_court": "dératisation et désinsectisation", "cpv": ["9092"],
+     "intro": "Dératisation, désinsectisation, désinfection et lutte contre les nuisibles : marchés attribués et échéances à venir, département par département."},
 ]
 
 DEPARTEMENTS = {
