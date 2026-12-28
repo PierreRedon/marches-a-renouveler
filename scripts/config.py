@@ -82,6 +82,8 @@ METIERS = [
      "intro": "Blanchisserie, nettoyage à sec, location et entretien du linge et des vêtements de travail : marchés attribués et échéances à venir, département par département."},
     {"slug": "deratisation-desinsectisation", "nom": "Dératisation et désinsectisation", "nom_court": "dératisation et désinsectisation", "cpv": ["9092"],
      "intro": "Dératisation, désinsectisation, désinfection et lutte contre les nuisibles : marchés attribués et échéances à venir, département par département."},
+    {"slug": "assainissement-curage", "nom": "Assainissement et curage", "nom_court": "assainissement et curage", "cpv": ["904"],
+     "intro": "Curage et inspection des réseaux d'eaux usées, vidange de fosses, collecte et traitement des eaux usées : marchés attribués et échéances à venir, département par département."},
 ]
 
 DEPARTEMENTS = {
